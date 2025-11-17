@@ -1,0 +1,40 @@
+trigger:
+- main # Triggers on changes to the main branch
+
+variables:
+ - template: "variables\\common-var.yml"
+
+stages:
+- stage: Deploy_UAT
+  displayName: 'Deploy to UAT'
+  condition: succeeded()
+  jobs:
+  - template: deploy-powerapp-template.yml
+    parameters:
+      environmentName: 'UAT' 
+      serviceConnection: 'MyPowerPlatform-UAT-Connection'
+      solutions:
+       - name: solution1
+         state: "managed"
+         dependsOn: ""
+       - name: solution2
+         state: "managed"
+         dependsOn: ""
+
+- stage: Deploy_Prod
+  displayName: 'Deploy to Production'
+  dependsOn: Deploy_UAT
+  condition: succeeded()
+  jobs:
+  - template: deploy-powerapp-template.yml 
+    parameters:
+      environmentName: 'Production' 
+      serviceConnection: 'MyPowerPlatform-PROD-Connection' 
+      solutions:
+       - name: solution1
+         state: "managed"
+         dependsOn: ""
+       - name: solution2
+         state: "managed"
+         dependsOn: ""
+      

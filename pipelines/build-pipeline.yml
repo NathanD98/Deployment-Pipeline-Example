@@ -1,0 +1,19 @@
+trigger:
+  branches:
+    include:
+    - develop 
+  paths:
+    include:
+      - mypath
+
+variables:
+ - template: "variables\\common-var.yml"
+
+stages:
+- stage: Build
+  displayName: 'BuildSolution'
+  condition: succeeded()
+  jobs:
+  - template: ..\\templates\\build-pipeline.yml
+    parameters:
+      typeOfRelease: "Major"

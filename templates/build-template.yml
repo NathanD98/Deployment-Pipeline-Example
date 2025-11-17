@@ -1,0 +1,70 @@
+parameters:
+- name: typeOfRelease
+
+
+stages:
+- stage: Build
+  displayName: 'Build and Check Solutions'
+  jobs:
+  - job: Build_Solutions
+    variables:
+    - template: "variables\\common-var.yml"
+    displayName: 'Export, Check, and Publish'
+    pool:
+      vmImage: 'windows-latest'
+    steps:
+    - task: PowerPlatformToolInstaller@2
+      displayName: 'Install Power Platform Build Tools'
+
+    - task: PowerPlatformExportSolution@2
+      displayName: 'Export $(solutionName) (Unmanaged)'
+      inputs:
+        authenticationType: 'PowerPlatformSPN'
+        PowerPlatformSPN: '$(devServiceConnection)'
+        solutionName: '$(solutionName)'
+        solutionFile: '$(Build.ArtifactStagingDirectory)/$(solutionName)_Unmanaged.zip'
+        solutionType: 'Unmanaged'
+
+    - task: PowerPlatformExportSolution@2
+      displayName: 'Export $(solutionName) (Managed)'
+      inputs:
+        authenticationType: 'PowerPlatformSPN'
+        PowerPlatformSPN: '$(devServiceConnection)'
+        solutionName: '$(solutionName)'
+        solutionFile: '$(Build.ArtifactStagingDirectory)/$(solutionName)_Managed.zip'
+        solutionType: 'Managed'
+
+    - task: PowerPlatformCheckSolution@2
+      displayName: 'Run Solution Checker on $(solutionName)'
+      inputs:
+        authenticationType: 'PowerPlatformSPN'
+        PowerPlatformSPN: '$(devServiceConnection)'
+        solutionFile: '$(Build.ArtifactStagingDirectory)/$(solutionName)_Unmanaged.zip'
+        failOnPowerAppsCheckerError: true
+
+
+    - task: UniversalPackages@0
+      displayName: 'Publish $(solutionName) to Azure Artifacts'
+      inputs:
+        command: 'publish'
+        publishDirectory: '$(Build.ArtifactStagingDirectory)'
+        vstsFeedPublish: '$(artifactFeedName)'
+        vstsFeedPackagePublish: '$(solutionName)'
+        versionOption: 'custom'
+        versionPublish: '$(buildVersion)'
+        packagePublishDescription: 'Managed Power Platform Solution $(solutionName)'
+        fileContent: '$(solutionName)_Managed.zip'
+
+    - task: PublishPipelineArtifact@1
+      displayName: 'Publish Pipeline Artifact for $(solutionName)'
+      inputs:
+        targetPath: '$(Build.ArtifactStagingDirectory)/$(solutionName)_Managed.zip'
+        artifactName: 'PowerAppSolution_$(solutionName)'
+
+    - task: PowerPlatformSetSolutionVersion@2
+      displayName: 'Set Solution Version in Dev for $(solutionName)'
+      inputs:
+        authenticationType: 'PowerPlatformSPN'
+        PowerPlatformSPN: '$(devServiceConnection)'
+        solutionName: '$(solutionName)'
+        solutionVersion: '$(buildVersion)'

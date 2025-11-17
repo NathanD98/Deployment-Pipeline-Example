@@ -1,0 +1,64 @@
+
+parameters:
+- name: environmentName
+  type: string
+  default: 'DefaultEnv'
+- name: serviceConnection
+  type: string
+- name: buildVersion # <-- Added parameter for the artifact version
+  type: string
+- name: solutions # <-- This is an array of solution objects
+  type: object
+  default: []
+
+jobs:
+# --- This block loops at the JOBS level, creating a new job for each solution ---
+- ${{ each solution in parameters.solutions }}:
+  - deployment: Deploy_${{ solution.name }} # Creates a unique job name
+    displayName: 'Deploy ${{ solution.name }} to ${{ parameters.environmentName }}'
+    pool:
+      vmImage: 'windows-latest'
+    
+    # --- This links the job to an Azure DevOps Environment for approvals ---
+    environment: '${{ parameters.environmentName }}' 
+
+    dependsOn:
+    - ${{ if ne(solution.dependsOn, '') }}:
+      - 'Deploy_${{ solution.dependsOn }}'
+
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self # As requested, checks out the repo
+
+          - task: PowerPlatformToolInstaller@2 
+            displayName: 'Install Power Platform Build Tools'
+            
+          - task: UniversalPackages@0
+            displayName: 'Download ${{ solution.name }} (v${{ parameters.buildVersion }})'
+            inputs:
+              command: 'download'
+              # This assumes 'artifactFeedName' is defined in your 'common-var.yml'
+              vstsFeed: '$(artifactFeedName)' 
+              vstsFeedPackage: '${{ solution.name }}'
+              vstsPackageVersion: '${{ parameters.buildVersion }}'
+              downloadDirectory: '$(Pipeline.Workspace)/artifact/${{ solution.name }}'
+
+          - task: PowerPlatformImportSolution@2
+            displayName: 'Import ${{ solution.name }} to ${{ parameters.environmentName }}'
+            inputs:
+              authenticationType: 'PowerPlatformSPN' # Assumes Service Principal connection
+              PowerPlatformSPN: '${{ parameters.serviceConnection }}'
+              solutionFile: '$(Pipeline.Workspace)/artifact/${{ solution.name }}/${{ solution.name }}_${{ solution.state }}.zip'
+              async: true
+              publishWorkflows: true
+              waitForAsyncOperation: true
+
+          # --- Publish customizations *after each solution import* ---
+          # This ensures changes are available for any dependent solutions
+          - task: PowerPlatformPublishCustomizations@2
+            displayName: 'Publish Customizations for ${{ solution.name }}'
+            inputs:
+              authenticationType: 'PowerPlatformSPN'
+              PowerPlatformSPN: '${{ parameters.serviceConnection }}'
